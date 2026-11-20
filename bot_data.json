@@ -1959,6 +1959,17 @@
       "joined_at": "2026-10-01 12:31:42"
     },
     {
+      "user_id": 8588355106,
+      "first_name": "Alina",
+      "username": "alinafrolova57",
+      "balance": 0,
+      "script_balance": 0,
+      "hg_balance": 0,
+      "is_banned": 0,
+      "referrer_id": 0,
+      "joined_at": "2026-11-20 22:59:29"
+    },
+    {
       "user_id": 8596722998,
       "first_name": "\u09b0\u09be\u135d\u059f\u099c\u09c1 \u196b\u1b61.",
       "username": "",
@@ -3050,13 +3061,13 @@
   "script_admins": [
     {
       "user_id": 6824314386,
-      "created_at": "2026-11-12 21:38:17"
+      "created_at": "2026-11-20 22:01:57"
     }
   ],
   "hg_admins": [
     {
       "user_id": 8680911088,
-      "created_at": "2026-11-12 21:38:17"
+      "created_at": "2026-11-20 22:01:57"
     }
   ]
 }
