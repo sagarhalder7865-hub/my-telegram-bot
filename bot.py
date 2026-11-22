@@ -44,15 +44,17 @@ class DummyHandler(BaseHTTPRequestHandler):
         self.send_header("Content-type", "text/html; charset=utf-8")
         self.end_headers()
         html = """
+        <!DOCTYPE html>
         <html>
         <head><title>Happy Gamer VIP Cloud</title></head>
-        <body style="background:#0f172a;color:#fff;text-align:center;padding-top:50px;font-family:sans-serif;">
+        <body style="font-family:sans-serif;text-align:center;padding-top:50px;">
             <h1>👑 HAPPY GAMER VIP BOT ENGINE</h1>
             <p>⚡ Status: Running 24/7 Fast Engine</p>
         </body>
         </html>
         """
         self.wfile.write(html.encode("utf-8"))
+
     def log_message(self, format, *args):
         return
 
@@ -166,9 +168,6 @@ def generate_short_key(name="", is_main=True):
         prefix = clean_name[:3] if len(clean_name) >= 3 else (clean_name + "VIP")[:3]
     return f"{prefix}{random_chars}"
 
-def generate_random_password():
-    return ''.join(random.choices(string.digits, k=3))
-
 def clean_expired_lines(content_text):
     lines = content_text.splitlines()
     today_int = int(datetime.datetime.now().strftime("%Y%m%d"))
@@ -234,22 +233,29 @@ def append_to_gist(vip_key, device_id, days):
     except Exception as e:
         return False, None, str(e)
 
-# --- HG ENGINE GIST INTEGRATION ---
-def append_hg_to_gist(username_key, password, expire_date_str):
+# --- HG ENGINE GIST INTEGRATION (NEW LICENSES SYSTEM) ---
+def append_hg_to_gist(license_key, expire_date_str):
     try:
         if not GITHUB_TOKEN:
             return False, "Server Token is not set!"
-        
+
         headers = get_auth_headers()
         get_url = f"https://api.github.com/gists/{HG_GIST_ID}"
         get_res = requests.get(get_url, headers=headers, timeout=10)
-        
-        data = {"status": "active", "telegram": "https://t.me/happygamerc", "seller_name": "HG Auto", "users": {}}
+        data = {
+            "status": "active",
+            "telegram": "https://t.me/happygamerc",
+            "seller_name": "HG Auto",
+            "licenses": {}
+        }
+
         if get_res.status_code == 200:
             files_data = get_res.json().get("files", {})
             if HG_FILE_NAME in files_data:
                 try:
-                    data = json.loads(files_data[HG_FILE_NAME].get("content", "{}"))
+                    loaded = json.loads(files_data[HG_FILE_NAME].get("content", "{}"))
+                    if isinstance(loaded, dict):
+                        data.update(loaded)
                 except Exception:
                     pass
         else:
@@ -257,15 +263,23 @@ def append_hg_to_gist(username_key, password, expire_date_str):
             raw_res = requests.get(raw_url, timeout=10)
             if raw_res.status_code == 200:
                 try:
-                    data = json.loads(raw_res.text)
+                    loaded = json.loads(raw_res.text)
+                    if isinstance(loaded, dict):
+                        data.update(loaded)
                 except Exception:
                     pass
 
-        if "users" not in data:
-            data["users"] = {}
+        # পুরনো "users" কি থাকলে পরিষ্কার করে নতুন "licenses" স্ট্রাকচার নিশ্চিত করা
+        if "users" in data:
+            del data["users"]
+        if "licenses" not in data or not isinstance(data["licenses"], dict):
+            data["licenses"] = {}
 
-        data["users"][username_key] = {
-            "password": password,
+        data["status"] = "active"
+        data["telegram"] = "https://t.me/happygamerc"
+        data["seller_name"] = "HG Auto"
+        data["licenses"][license_key] = {
+            "status": "active",
             "expire_date": expire_date_str
         }
 
@@ -279,21 +293,28 @@ def append_hg_to_gist(username_key, password, expire_date_str):
     except Exception as e:
         return False, str(e)
 
-def remove_hg_from_gist(username_key):
+def remove_hg_from_gist(license_key):
     try:
         if not GITHUB_TOKEN:
             return False, "Server Token is not set!"
-        
+
         headers = get_auth_headers()
         get_url = f"https://api.github.com/gists/{HG_GIST_ID}"
         get_res = requests.get(get_url, headers=headers, timeout=10)
-        
-        data = {"status": "active", "telegram": "https://t.me/happygamerc", "seller_name": "HG Auto", "users": {}}
+        data = {
+            "status": "active",
+            "telegram": "https://t.me/happygamerc",
+            "seller_name": "HG Auto",
+            "licenses": {}
+        }
+
         if get_res.status_code == 200:
             files_data = get_res.json().get("files", {})
             if HG_FILE_NAME in files_data:
                 try:
-                    data = json.loads(files_data[HG_FILE_NAME].get("content", "{}"))
+                    loaded = json.loads(files_data[HG_FILE_NAME].get("content", "{}"))
+                    if isinstance(loaded, dict):
+                        data.update(loaded)
                 except Exception:
                     pass
         else:
@@ -301,15 +322,16 @@ def remove_hg_from_gist(username_key):
             raw_res = requests.get(raw_url, timeout=10)
             if raw_res.status_code == 200:
                 try:
-                    data = json.loads(raw_res.text)
+                    loaded = json.loads(raw_res.text)
+                    if isinstance(loaded, dict):
+                        data.update(loaded)
                 except Exception:
                     pass
 
-        if "users" not in data or username_key not in data["users"]:
-            return False, f"Username/Key '{username_key}' not found in HG Engine Cloud database!"
+        if "licenses" not in data or license_key not in data["licenses"]:
+            return False, f"License Key '{license_key}' not found in HG Engine Cloud database!"
 
-        del data["users"][username_key]
-
+        del data["licenses"][license_key]
         updated_content = json.dumps(data, indent=2)
         patch_payload = {"files": {HG_FILE_NAME: {"content": updated_content}}}
         patch_res = requests.patch(get_url, headers=headers, json=patch_payload, timeout=10)
@@ -322,21 +344,24 @@ def remove_hg_from_gist(username_key):
 
 def purge_expired_gist_keys():
     try:
-        if not GITHUB_TOKEN: return 0
+        if not GITHUB_TOKEN:
+            return 0
         headers = get_auth_headers()
         get_url = f"https://api.github.com/gists/{GIST_ID}"
         get_res = requests.get(get_url, headers=headers, timeout=10)
-        if get_res.status_code != 200: return 0
+        if get_res.status_code != 200:
+            return 0
 
         files_data = get_res.json().get("files", {})
-        if FILE_NAME not in files_data: return 0
+        if FILE_NAME not in files_data:
+            return 0
         current_content = files_data[FILE_NAME].get("content", "")
         cleaned_content, removed = clean_expired_lines(current_content)
         if removed > 0:
             patch_payload = {"files": {FILE_NAME: {"content": cleaned_content}}}
             requests.patch(get_url, headers=headers, json=patch_payload, timeout=10)
         return removed
-    except Exception as e:
+    except Exception:
         return 0
 
 def remove_device_from_gist(device_id):
@@ -386,7 +411,8 @@ def push_data_to_github_bg():
     Thread(target=push_data_to_github, daemon=True).start()
 
 def push_data_to_github():
-    if not GITHUB_TOKEN or not GITHUB_REPO: return
+    if not GITHUB_TOKEN or not GITHUB_REPO:
+        return
     try:
         data_dump = export_database_json()
         content_str = json.dumps(data_dump, indent=2)
@@ -406,7 +432,8 @@ def push_data_to_github():
         pass
 
 def pull_data_from_github():
-    if not GITHUB_TOKEN or not GITHUB_REPO: return None
+    if not GITHUB_TOKEN or not GITHUB_REPO:
+        return None
     try:
         headers = get_auth_headers()
         url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{DATA_FILE}"
@@ -441,8 +468,10 @@ def get_db():
 
 def init_db(force_fresh=False):
     if force_fresh and os.path.exists(DB_PATH):
-        try: os.remove(DB_PATH)
-        except Exception: pass
+        try:
+            os.remove(DB_PATH)
+        except Exception:
+            pass
 
     with get_db() as db:
         db.execute("""
@@ -458,10 +487,14 @@ def init_db(force_fresh=False):
                 joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        try: db.execute("ALTER TABLE users ADD COLUMN script_balance INTEGER DEFAULT 0")
-        except Exception: pass
-        try: db.execute("ALTER TABLE users ADD COLUMN hg_balance INTEGER DEFAULT 0")
-        except Exception: pass
+        try:
+            db.execute("ALTER TABLE users ADD COLUMN script_balance INTEGER DEFAULT 0")
+        except Exception:
+            pass
+        try:
+            db.execute("ALTER TABLE users ADD COLUMN hg_balance INTEGER DEFAULT 0")
+        except Exception:
+            pass
 
         db.execute("""
             CREATE TABLE IF NOT EXISTS script_admins (
@@ -525,7 +558,7 @@ def init_db(force_fresh=False):
                     db.execute(
                         "INSERT OR REPLACE INTO users (user_id, first_name, username, balance, script_balance, hg_balance, is_banned, referrer_id, joined_at) "
                         "VALUES (?,?,?,?,?,?,?,?,?)",
-                        (u["user_id"], u.get("first_name",""), u.get("username",""), u.get("balance",0), u.get("script_balance",0), u.get("hg_balance",0), u.get("is_banned",0), u.get("referrer_id",0), u.get("joined_at",""))
+                        (u["user_id"], u.get("first_name", ""), u.get("username", ""), u.get("balance", 0), u.get("script_balance", 0), u.get("hg_balance", 0), u.get("is_banned", 0), u.get("referrer_id", 0), u.get("joined_at", ""))
                     )
                 for sa in gh_data.get("script_admins", []):
                     db.execute("INSERT OR IGNORE INTO script_admins (user_id) VALUES (?)", (sa["user_id"],))
@@ -552,12 +585,12 @@ def db_is_banned(user_id):
 def db_ban_user(user_id, reason="Blacklisted"):
     with get_db() as db:
         db.execute("UPDATE users SET is_banned=1 WHERE user_id=?", (user_id,))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_unban_user(user_id):
     with get_db() as db:
         db.execute("UPDATE users SET is_banned=0 WHERE user_id=?", (user_id,))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_register_user(user_id, first_name, username, referrer_id=0):
     with get_db() as db:
@@ -599,14 +632,14 @@ def db_set_balance(user_id, amount):
             "INSERT INTO users (user_id, balance) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET balance = excluded.balance",
             (user_id, amount)
         )
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_add_balance(user_id, delta):
     with get_db() as db:
         db.execute("UPDATE users SET balance = balance + ? WHERE user_id=?", (delta, user_id))
         r = db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,)).fetchone()
-        push_data_to_github_bg()
-        return r["balance"] if r else 0
+    push_data_to_github_bg()
+    return r["balance"] if r else 0
 
 def db_get_script_balance(user_id):
     with get_db() as db:
@@ -617,8 +650,8 @@ def db_add_script_balance(user_id, delta):
     with get_db() as db:
         db.execute("UPDATE users SET script_balance = COALESCE(script_balance, 0) + ? WHERE user_id=?", (delta, user_id))
         r = db.execute("SELECT script_balance FROM users WHERE user_id=?", (user_id,)).fetchone()
-        push_data_to_github_bg()
-        return r["script_balance"] if r else 0
+    push_data_to_github_bg()
+    return r["script_balance"] if r else 0
 
 def db_get_hg_balance(user_id):
     with get_db() as db:
@@ -629,8 +662,8 @@ def db_add_hg_balance(user_id, delta):
     with get_db() as db:
         db.execute("UPDATE users SET hg_balance = COALESCE(hg_balance, 0) + ? WHERE user_id=?", (delta, user_id))
         r = db.execute("SELECT hg_balance FROM users WHERE user_id=?", (user_id,)).fetchone()
-        push_data_to_github_bg()
-        return r["hg_balance"] if r else 0
+    push_data_to_github_bg()
+    return r["hg_balance"] if r else 0
 
 def db_is_hg_admin(user_id):
     with get_db() as db:
@@ -639,12 +672,12 @@ def db_is_hg_admin(user_id):
 def db_add_hg_admin(user_id):
     with get_db() as db:
         db.execute("INSERT OR IGNORE INTO hg_admins (user_id) VALUES (?)", (user_id,))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_remove_hg_admin(user_id):
     with get_db() as db:
         db.execute("DELETE FROM hg_admins WHERE user_id=?", (user_id,))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_all_hg_admins():
     with get_db() as db:
@@ -658,7 +691,7 @@ def db_count_keys(plan):
 def db_add_key(plan, key):
     with get_db() as db:
         db.execute("INSERT OR IGNORE INTO keys (plan, key_code) VALUES (?,?)", (plan, key.strip()))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_pop_key(plan):
     with get_db() as db:
@@ -676,12 +709,12 @@ def db_is_reseller(user_id):
 def db_add_reseller(user_id):
     with get_db() as db:
         db.execute("INSERT OR IGNORE INTO resellers (user_id) VALUES (?)", (user_id,))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_remove_reseller(user_id):
     with get_db() as db:
         db.execute("DELETE FROM resellers WHERE user_id=?", (user_id,))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_all_resellers():
     with get_db() as db:
@@ -694,12 +727,12 @@ def db_is_script_admin(user_id):
 def db_add_script_admin(user_id):
     with get_db() as db:
         db.execute("INSERT OR IGNORE INTO script_admins (user_id) VALUES (?)", (user_id,))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_remove_script_admin(user_id):
     with get_db() as db:
         db.execute("DELETE FROM script_admins WHERE user_id=?", (user_id,))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_all_script_admins():
     with get_db() as db:
@@ -708,11 +741,12 @@ def db_all_script_admins():
 def db_get_plan(plan_id):
     with get_db() as db:
         r = db.execute("SELECT * FROM prices WHERE plan_id=?", (plan_id,)).fetchone()
-        if r: return dict(r)
-        if plan_id in DEFAULT_PRICES:
-            p = DEFAULT_PRICES[plan_id]
-            return {"plan_id": plan_id, "game": p["game"], "label": p["label"], "regular": p["reg"], "reseller": p["res"]}
-        return None
+        if r:
+            return dict(r)
+    if plan_id in DEFAULT_PRICES:
+        p = DEFAULT_PRICES[plan_id]
+        return {"plan_id": plan_id, "game": p["game"], "label": p["label"], "regular": p["reg"], "reseller": p["res"]}
+    return None
 
 def db_set_price(plan_id, regular, reseller):
     with get_db() as db:
@@ -723,7 +757,7 @@ def db_set_price(plan_id, regular, reseller):
             p = DEFAULT_PRICES[plan_id]
             db.execute("INSERT INTO prices (plan_id, game, label, regular, reseller) VALUES (?,?,?,?,?)",
                        (plan_id, p["game"], p["label"], regular, reseller))
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_record_order(user_id, game, plan_label, price, key_delivered):
     with get_db() as db:
@@ -731,7 +765,7 @@ def db_record_order(user_id, game, plan_label, price, key_delivered):
             "INSERT INTO order_history (user_id, game, plan_label, price, key_delivered) VALUES (?,?,?,?,?)",
             (user_id, game, plan_label, price, key_delivered)
         )
-        push_data_to_github_bg()
+    push_data_to_github_bg()
 
 def db_get_last_purchase(user_id):
     with get_db() as db:
@@ -754,9 +788,9 @@ def get_price(user_id, plan_id):
 def stock_text():
     lines = [
         "╔═══════════════════════════╗",
-        "║ 📦 LIVE WAREHOUSE INVENTORY ║",
+        "║ 📦 <b>LIVE WAREHOUSE INVENTORY</b> ║",
         "╚═══════════════════════════╝",
-        "\n👑 SHINIGAMI AUTO PLAY:"
+        "\n👑 <b>SHINIGAMI AUTO PLAY:</b>"
     ]
     for p in ["shini_1d", "shini_3d", "shini_7d", "shini_15d", "shini_30d"]:
         pl = db_get_plan(p)
@@ -782,25 +816,25 @@ def stock_text():
         lines.append(f" 🔥 <code>{label:8}</code> [<code>{p}</code>] ➜ <b>{db_count_keys(p)} Pcs</b>")
 
     lines.append("\n👑 <b>AIM CARROM KING INVENTORY:</b>")
-    for p in ["acn_3d","acn_7d","acn_30d","acp_3d","acp_7d","acp_30d"]:
+    for p in ["acn_3d", "acn_7d", "acn_30d", "acp_3d", "acp_7d", "acp_30d"]:
         pl = db_get_plan(p)
         label = pl["label"] if pl else p
         lines.append(f" 💎 <code>{label:8}</code> [<code>{p}</code>] ➜ <b>{db_count_keys(p)} Pcs</b>")
 
     lines.append("\n🔥 <b>KOS ENGINE KEYS:</b>")
-    for p in ["b1","b7","b15","b30","c1","c7","c15","c30","f1","f7","f30"]:
+    for p in ["b1", "b7", "b15", "b30", "c1", "c7", "c15", "c30", "f1", "f7", "f30"]:
         pl = db_get_plan(p)
         gname = f"{pl['game']} ({pl['label']})" if pl else p
         lines.append(f" ⚡ <code>{gname}</code> [<code>{p}</code>] ➜ <b>{db_count_keys(p)} Pcs</b>")
 
     lines.append("\n⚡ <b>BITAIM HACK SLOTS:</b>")
-    for p in ["bit7","bit30","bit90","bitlt"]:
+    for p in ["bit7", "bit30", "bit90", "bitlt"]:
         pl = db_get_plan(p)
         label = pl["label"] if pl else p
         lines.append(f" 🔮 <code>Bitaim {label:10}</code> [<code>{p}</code>] ➜ <b>{db_count_keys(p)} Pcs</b>")
 
     lines.append("\n🐍 <b>SNAKE ENGINE SLOTS:</b>")
-    for p in ["snkc_3d","snkc_10d","snkc_30d","snk8_3d","snk8_10d","snk8_30d"]:
+    for p in ["snkc_3d", "snkc_10d", "snkc_30d", "snk8_3d", "snk8_10d", "snk8_30d"]:
         pl = db_get_plan(p)
         gname = f"{pl['game']} ({pl['label']})" if pl else p
         lines.append(f" 🐍 <code>{gname}</code> [<code>{p}</code>] ➜ <b>{db_count_keys(p)} Pcs</b>")
@@ -811,9 +845,9 @@ def stock_text():
 def price_list_text():
     lines = [
         "╔═══════════════════════════╗",
-        "║ 💎 OFFICIAL VIP PRICE CATALOG ║",
+        "║ 💎 <b>OFFICIAL VIP PRICE CATALOG</b> ║",
         "╚═══════════════════════════╝",
-        "\n👑 SHINIGAMI AUTO PLAY:"
+        "\n👑 <b>SHINIGAMI AUTO PLAY:</b>"
     ]
     for p in ["shini_1d", "shini_3d", "shini_7d", "shini_15d", "shini_30d"]:
         item = db_get_plan(p)
@@ -839,31 +873,31 @@ def price_list_text():
             lines.append(f" 🔥 <b>{item['label']:8}</b> <code>[{p}]</code> ➜ <code>₹{item['regular']}</code> <i>[VIP: ₹{item['reseller']}]</i>")
 
     lines.append("\n👑 <b>AIM CARROM KING (Normal):</b>")
-    for p in ["acn_3d","acn_7d","acn_30d"]:
+    for p in ["acn_3d", "acn_7d", "acn_30d"]:
         item = db_get_plan(p)
         if item:
             lines.append(f" 💎 <b>{item['label']}</b> <code>[{p}]</code> ➜ <code>₹{item['regular']}</code> <i>[VIP: ₹{item['reseller']}]</i>")
 
     lines.append("\n👑 <b>AIM CARROM KING (Premium Auto Queue):</b>")
-    for p in ["acp_3d","acp_7d","acp_30d"]:
+    for p in ["acp_3d", "acp_7d", "acp_30d"]:
         item = db_get_plan(p)
         if item:
             lines.append(f" ⚡ <b>{item['label']}</b> <code>[{p}]</code> ➜ <code>₹{item['regular']}</code> <i>[VIP: ₹{item['reseller']}]</i>")
 
     lines.append("\n🔥 <b>KOS ENGINE VIP KEYS:</b>")
-    for p in ["b1","b7","b15","b30","c1","c7","c15","c30","f1","f7","f30"]:
+    for p in ["b1", "b7", "b15", "b30", "c1", "c7", "c15", "c30", "f1", "f7", "f30"]:
         item = db_get_plan(p)
         if item:
             lines.append(f" 🔮 <b>{item['game']} {item['label']}</b> <code>[{p}]</code> ➜ <code>₹{item['regular']}</code> <i>[VIP: ₹{item['reseller']}]</i>")
 
     lines.append("\n⚡ <b>BITAIM PREMIUM HACK:</b>")
-    for p in ["bit7","bit30","bit90","bitlt"]:
+    for p in ["bit7", "bit30", "bit90", "bitlt"]:
         item = db_get_plan(p)
         if item:
             lines.append(f" 🎯 <b>Bitaim {item['label']}</b> <code>[{p}]</code> ➜ <code>₹{item['regular']}</code> <i>[VIP: ₹{item['reseller']}]</i>")
 
     lines.append("\n🐍 <b>SNAKE ENGINE VIP:</b>")
-    for p in ["snkc_3d","snkc_10d","snkc_30d","snk8_3d","snk8_10d","snk8_30d"]:
+    for p in ["snkc_3d", "snkc_10d", "snkc_30d", "snk8_3d", "snk8_10d", "snk8_30d"]:
         item = db_get_plan(p)
         if item:
             lines.append(f" 🐍 <b>{item['game']} {item['label']}</b> <code>[{p}]</code> ➜ <code>₹{item['regular']}</code> <i>[VIP: ₹{item['reseller']}]</i>")
@@ -927,10 +961,10 @@ def get_reply_keyboard():
 def get_payment_caption():
     return (
         "╔═══════════════════════════════════════╗\n"
-        "║ 🛡️ HAPPY GAMER OFFICIAL PAYMENT 🛡️ ║\n"
+        "║ 🛡️ <b>HAPPY GAMER OFFICIAL PAYMENT</b> 🛡️ ║\n"
         "╚═══════════════════════════════════════╝\n\n"
-        "📌 Official Verified UPI ID:\n"
-        "👉 sagarhalder22@axl (Tap to Copy)\n\n"
+        "📌 <b>Official Verified UPI ID:</b>\n"
+        "👉 <code>sagarhalder22@axl</code> <i>(Tap to Copy)</i>\n\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         "📸 Send Payment Screenshot after payment.\n"
         "⏳ Verification Time: 5 Minutes\n"
@@ -984,14 +1018,15 @@ async def handle_direct_payment(update: Update, context: ContextTypes.DEFAULT_TY
 
     task = asyncio.create_task(expire_payment(user_id, context))
     payment_requests[user_id] = {"task": task}
-
     amounts = [30, 50, 60, 70, 100, 120, 140, 160, 200, 220, 230, 240, 250, 320, 350, 360, 430, 460, 560, 650, 730, 800, 820, 1000, 1200, 1370, 1700, 2200]
     row, kbd = [], []
     for amt in amounts:
         row.append(InlineKeyboardButton(f"₹{amt}", callback_data=f"pay_{user_id}_{amt}"))
         if len(row) == 3:
-            kbd.append(row); row = []
-    if row: kbd.append(row)
+            kbd.append(row)
+            row = []
+    if row:
+        kbd.append(row)
     kbd.append([InlineKeyboardButton("❌ Reject Payment", callback_data=f"pay_{user_id}_reject")])
 
     if is_photo:
@@ -1070,10 +1105,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await status_msg.edit_text(f"❌ <b>Cloud Update Failed:</b> <code>{err}</code>", parse_mode="HTML")
         return
 
-    # HG Engine Key Username input handler
+    # HG Engine License Key input handler (NEW SYSTEM)
     if context.user_data.get("hg_gen_days"):
         days = context.user_data.pop("hg_gen_days")
-        username_key = text
+        license_key = text
         is_main = (user_id in ADMINS)
         if not is_main:
             price = HG_PRICES.get(days)
@@ -1086,11 +1121,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
             db_add_hg_balance(user_id, -price)
 
-        password = generate_random_password()
         expire_date_str = (datetime.datetime.now() + datetime.timedelta(days=days)).strftime("%Y-%m-%d")
-        
-        status_msg = await update.message.reply_text("⏳ <i>Connecting to HG Engine Cloud Server & Generating Key...</i>", parse_mode="HTML")
-        success, err = append_hg_to_gist(username_key, password, expire_date_str)
+        status_msg = await update.message.reply_text("⏳ <i>Connecting to HG Engine Cloud Server & Generating License...</i>", parse_mode="HTML")
+        success, err = append_hg_to_gist(license_key, expire_date_str)
         if success:
             receipt_msg = (
                 "╔═══════════════════════════╗\n"
@@ -1098,11 +1131,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "╚═══════════════════════════╝\n"
                 f"👤 <b>Creator:</b> {name}\n"
                 f"⏳ <b>Validity:</b> {days} Days (Expires: <code>{expire_date_str}</code>)\n"
-                f"👤 <b>Username/Key:</b> <code>{username_key}</code>\n"
-                f"🔑 <b>Password:</b> <code>{password}</code>\n"
+                "⚡ <b>Status:</b> <code>active</code>\n"
+                f"🔑 <b>License Key:</b> <code>{license_key}</code>\n"
                 "☁️ <b>Cloud Server:</b> <i>HG Engine Synced ✅</i>\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                "👇 <i>Ready to use in HG Engine app!</i>"
+                "👇 <i>Tap Key to Copy & use in HG Engine app!</i>"
             )
             await status_msg.edit_text(receipt_msg, parse_mode="HTML")
         else:
@@ -1146,7 +1179,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"💵 <b>Current Balance:</b> <code>₹{bal}.00</code> 💳\n"
             f"🎖️ <b>Account Rank:</b> {is_res}\n\n"
             f"⚡ <i>Instant deduction on automated key purchases!</i>",
-            parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kbd)
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(kbd)
         )
     elif text in ["➕Add Balance 💰", "Add Balance 💳", "/addbal"]:
         await handle_direct_payment(update, context, is_photo=False)
@@ -1237,7 +1271,9 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "║ 🛠️ <b>SCRIPT KEY GENERATOR</b> ║\n"
             "╚═══════════════════════════╝\n\n"
             f"💰 <b>Your Script Balance:</b> <code>{bal_text}</code>\n\n"
-            "Select validity duration for the Script VIP Key:", parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kbd)
+            "Select validity duration for the Script VIP Key:",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(kbd)
         )
         return
 
@@ -1251,11 +1287,12 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "║ 📱 <b>DEVICE ID REQUIRED</b> ║\n"
             "╚═══════════════════════════╝\n\n"
             f"Validity: <b>{days} Days</b>\n\n"
-            "👉 Please type & send the <b>Target Device ID</b> in chat:", parse_mode="HTML"
+            "👉 Please type & send the <b>Target Device ID</b> in chat:",
+            parse_mode="HTML"
         )
         return
 
-    # --- HG ENGINE KEY MENU ---
+    # --- HG ENGINE KEY MENU (NEW SYSTEM) ---
     if query.data == "hg_key_menu":
         if user_id not in ADMINS and not db_is_hg_admin(user_id):
             await query.answer("Access Denied", show_alert=True)
@@ -1273,7 +1310,9 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "║ 🛠️ <b>HG ENGINE KEY GENERATOR</b> ║\n"
             "╚═══════════════════════════╝\n\n"
             f"💰 <b>Your HG Balance:</b> <code>{bal_text}</code>\n\n"
-            "Select validity duration for HG Engine Key:", parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kbd)
+            "Select validity duration for HG Engine License Key:",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(kbd)
         )
         return
 
@@ -1284,10 +1323,11 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["hg_gen_days"] = days
         await query.edit_message_text(
             "╔═══════════════════════════╗\n"
-            "║ 👤 <b>USERNAME / KEY REQUIRED</b> ║\n"
+            "║ 🔑 <b>LICENSE KEY REQUIRED</b> ║\n"
             "╚═══════════════════════════╝\n\n"
             f"Validity: <b>{days} Days</b>\n\n"
-            "👉 Please type & send the desired <b>Username/Key</b> for HG Engine in chat:", parse_mode="HTML"
+            "👉 Please type & send the desired <b>License Key</b> for HG Engine in chat:",
+            parse_mode="HTML"
         )
         return
 
@@ -1421,7 +1461,9 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "╔═══════════════════════════╗\n"
             "║ 👑 <b>AIM CARROM KING STORE</b> ║\n"
             "╚═══════════════════════════╝\n\n"
-            "Select your version to view pricing & slots:", parse_mode="HTML", reply_markup=InlineKeyboardMarkup(keyboard)
+            "Select your version to view pricing & slots:",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(keyboard)
         )
         return
 
@@ -1591,7 +1633,8 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"Your Balance: <code>₹{bal}</code>\n"
                     f"Needed: <code>₹{price - bal}</code>\n\n"
                     f"Please add funds to your wallet.",
-                    parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kbd)
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(kbd)
                 )
                 return
 
@@ -1663,7 +1706,7 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "╚═══════════════════════════╝\n"
         ]
         for o in orders:
-            lines.append(f"• <b>{o['game']}</b> ({o['plan_label']}) - ₹{o['price']}\n  🔑 <code>{o['key_delivered']}</code>\n  📅 {o['timestamp']}\n")
+            lines.append(f"• <b>{o['game']}</b> ({o['plan_label']}) - ₹{o['price']}\n 🔑 <code>{o['key_delivered']}</code>\n 📅 {o['timestamp']}\n")
         lines.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━")
         kbd = [[InlineKeyboardButton("◀️ Back to Main", callback_data="back_main")]]
         await query.edit_message_text("\n".join(lines), parse_mode="HTML", reply_markup=InlineKeyboardMarkup(kbd))
@@ -1674,7 +1717,8 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if is_res:
             await query.edit_message_text(
                 "👑 <b>YOU ARE ALREADY A VIP RESELLER!</b>\n\nYou enjoy special discounted reseller prices on all keys automatically.",
-                parse_mode="HTML", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("◀️ Back", callback_data="back_main")]])
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("◀️ Back", callback_data="back_main")]])
             )
             return
         awaiting_gmail[user_id] = True
@@ -1683,7 +1727,8 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "║ 👑 <b>APPLY FOR RESELLER PANEL</b> ║\n"
             "╚═══════════════════════════╝\n\n"
             "VIP Resellers get wholesale discounted pricing on all keys.\n\n"
-            "👉 Please <b>reply with your Email Address</b> to submit application:", parse_mode="HTML"
+            "👉 Please <b>reply with your Email Address</b> to submit application:",
+            parse_mode="HTML"
         )
         return
 
@@ -1697,15 +1742,19 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         action = parts[2]
         if action == "reject":
             req = payment_requests.pop(target_id, None)
-            if req and req.get("task"): req["task"].cancel()
-            try: await context.bot.send_message(target_id, "❌ <b>Your payment verification was rejected.</b>", parse_mode="HTML")
-            except Exception: pass
+            if req and req.get("task"):
+                req["task"].cancel()
+            try:
+                await context.bot.send_message(target_id, "❌ <b>Your payment verification was rejected.</b>", parse_mode="HTML")
+            except Exception:
+                pass
             await query.edit_message_caption("❌ <b>Payment Rejected</b>", parse_mode="HTML")
             return
 
         amount = int(action)
         req = payment_requests.pop(target_id, None)
-        if req and req.get("task"): req["task"].cancel()
+        if req and req.get("task"):
+            req["task"].cancel()
         new_bal = db_add_balance(target_id, amount)
         try:
             await context.bot.send_message(
@@ -1722,20 +1771,22 @@ async def expire_payment(user_id, context):
     await asyncio.sleep(PAYMENT_TIMEOUT)
     if user_id in payment_requests:
         del payment_requests[user_id]
-        try: await context.bot.send_message(user_id, "⚠️ Payment verification session timed out. Please submit your receipt again.")
-        except Exception: pass
+        try:
+            await context.bot.send_message(user_id, "⚠️ Payment verification session timed out. Please submit your receipt again.")
+        except Exception:
+            pass
 
 # --- ALL ADMIN COMMANDS ---
 async def cmd_resetdata(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     init_db(force_fresh=True)
     push_data_to_github_bg()
-    await update.message.reply_text("🧹 DATABASE & BALANCES COMPLETELY PURGED!\nAll user balances reset to ₹0.00 and synchronized with GitHub.", parse_mode="HTML")
+    await update.message.reply_text("🧹 <b>DATABASE & BALANCES COMPLETELY PURGED!</b>\nAll user balances reset to ₹0.00 and synchronized with GitHub.", parse_mode="HTML")
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     if user_id not in ADMINS:
-        # Normal user gets customer support message
         await update.message.reply_text(
             f"╔═══════════════════════════╗\n"
             f"║ 📞 <b>CUSTOMER SUPPORT</b> ║\n"
@@ -1749,15 +1800,17 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     help_text = (
         "╔═══════════════════════════════════════╗\n"
-        "║ 👑 ADMIN FULL CONTROL & KEY CODES ║\n"
+        "║ 👑 <b>ADMIN FULL CONTROL & KEY CODES</b> ║\n"
         "╚═══════════════════════════════════════╝\n\n"
         "🛠️ <b>HG Engine & Script Management:</b>\n"
-        "• <code>/hgkey &lt;days&gt; &lt;username&gt;</code>\n"
-        "• <code>/removehgkey &lt;username&gt;</code>\n"
+        "• <code>/hgkey &lt;days&gt; &lt;license_key&gt;</code>\n"
+        "• <code>/removehgkey &lt;license_key&gt;</code>\n"
         "• <code>/addhgadmin &lt;id&gt;</code> | <code>/removehgadmin &lt;id&gt;</code>\n"
         "• <code>/addhgbal &lt;id&gt; &lt;amount&gt;</code>\n"
         "• <code>/scriptkey &lt;days&gt; &lt;device_id&gt;</code>\n"
-        "• <code>/removescriptkey &lt;device_id&gt;</code>\n\n"
+        "• <code>/removescriptkey &lt;device_id&gt;</code>\n"
+        "• <code>/addscriptadmin &lt;id&gt;</code> | <code>/removescriptadmin &lt;id&gt;</code>\n"
+        "• <code>/addscriptbal &lt;id&gt; &lt;amount&gt;</code>\n\n"
         "📌 <b>Stock Adding (/addkey):</b>\n"
         "• <code>/addkey shini_1d YOUR_KEY</code>\n"
         "• <code>/addkey aim_1d YOUR_KEY</code>\n"
@@ -1767,47 +1820,49 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "• <code>/add &lt;id&gt; &lt;amount&gt;</code>\n"
         "• <code>/broadcast &lt;text&gt;</code>\n"
         "• <code>/ban &lt;id&gt;</code> | <code>/unban &lt;id&gt;</code>\n"
-        "• <code>/deliver &lt;id&gt; &lt;key&gt;</code>\n"
         "• <code>/setprice &lt;code&gt; &lt;reg&gt; &lt;res&gt;</code>\n"
         "• <code>/addreseller &lt;id&gt;</code> | <code>/removereseller &lt;id&gt;</code>"
     )
     await update.message.reply_text(help_text, parse_mode="HTML")
 
 async def cmd_addhgadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         db_add_hg_admin(uid)
-        await update.message.reply_text(f"✅ User {uid} added as HG Engine Admin!", parse_mode="HTML")
+        await update.message.reply_text(f"✅ User <code>{uid}</code> added as HG Engine Admin!", parse_mode="HTML")
     except Exception:
-        await update.message.reply_text("Usage: /addhgadmin <user_id>", parse_mode="HTML")
+        await update.message.reply_text("Usage: <code>/addhgadmin &lt;user_id&gt;</code>", parse_mode="HTML")
 
 async def cmd_removehgadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         db_remove_hg_admin(uid)
-        await update.message.reply_text(f"🗑️ User {uid} removed from HG Engine Admins.", parse_mode="HTML")
+        await update.message.reply_text(f"🗑️ User <code>{uid}</code> removed from HG Engine Admins.", parse_mode="HTML")
     except Exception:
-        await update.message.reply_text("Usage: /removehgadmin <user_id>", parse_mode="HTML")
+        await update.message.reply_text("Usage: <code>/removehgadmin &lt;user_id&gt;</code>", parse_mode="HTML")
 
 async def cmd_addhgbal(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         amt = int(context.args[1])
         new_bal = db_add_hg_balance(uid, amt)
-        await update.message.reply_text(f"✅ Added ₹{amt} HG Balance to {uid}!\n💰 Current HG Balance: ₹{new_bal}", parse_mode="HTML")
+        await update.message.reply_text(f"✅ Added ₹{amt} HG Balance to <code>{uid}</code>!\n💰 Current HG Balance: ₹{new_bal}", parse_mode="HTML")
         try:
             await context.bot.send_message(
                 chat_id=uid,
-                text=f"🎉 HG BALANCE CREDITED!\nAdmin added ₹{amt} to your HG Engine Balance.\n💰 Current Balance: ₹{new_bal}",
+                text=f"🎉 <b>HG BALANCE CREDITED!</b>\nAdmin added ₹{amt} to your HG Engine Balance.\n💰 Current Balance: ₹{new_bal}",
                 parse_mode="HTML"
             )
         except Exception:
             pass
     except Exception:
-        await update.message.reply_text("Usage: /addhgbal <user_id> <amount>", parse_mode="HTML")
+        await update.message.reply_text("Usage: <code>/addhgbal &lt;user_id&gt; &lt;amount&gt;</code>", parse_mode="HTML")
 
 async def cmd_hgkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
@@ -1818,15 +1873,14 @@ async def cmd_hgkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if len(context.args) < 2:
         await update.message.reply_text(
-            "💡 <b>Usage:</b> <code>/hgkey &lt;days&gt; &lt;username&gt;</code>\n"
-            "<b>Example:</b> <code>/hgkey 30 MyUserKey</code>", parse_mode="HTML"
+            "💡 <b>Usage:</b> <code>/hgkey &lt;days&gt; &lt;license_key&gt;</code>\n"
+            "<b>Example:</b> <code>/hgkey 30 HG</code>",
+            parse_mode="HTML"
         )
         return
-
     try:
         days = int(context.args[0])
-        username_key = context.args[1].strip()
-
+        license_key = context.args[1].strip()
         if not is_main:
             price = HG_PRICES.get(days)
             if price is None:
@@ -1838,11 +1892,9 @@ async def cmd_hgkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
             db_add_hg_balance(user_id, -price)
 
-        password = generate_random_password()
         expire_date_str = (datetime.datetime.now() + datetime.timedelta(days=days)).strftime("%Y-%m-%d")
-
-        status_msg = await update.message.reply_text("⏳ <i>Connecting to HG Engine Cloud Server & Generating Key...</i>", parse_mode="HTML")
-        success, err = append_hg_to_gist(username_key, password, expire_date_str)
+        status_msg = await update.message.reply_text("⏳ <i>Connecting to HG Engine Cloud Server & Generating License...</i>", parse_mode="HTML")
+        success, err = append_hg_to_gist(license_key, expire_date_str)
         if success:
             receipt_msg = (
                 "╔═══════════════════════════╗\n"
@@ -1850,11 +1902,11 @@ async def cmd_hgkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "╚═══════════════════════════╝\n"
                 f"👤 <b>Creator:</b> {name}\n"
                 f"⏳ <b>Validity:</b> {days} Days (Expires: <code>{expire_date_str}</code>)\n"
-                f"👤 <b>Username/Key:</b> <code>{username_key}</code>\n"
-                f"🔑 <b>Password:</b> <code>{password}</code>\n"
+                "⚡ <b>Status:</b> <code>active</code>\n"
+                f"🔑 <b>License Key:</b> <code>{license_key}</code>\n"
                 "☁️ <b>Cloud Server:</b> <i>HG Engine Synced ✅</i>\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                "👇 <i>Ready to use in HG Engine app!</i>"
+                "👇 <i>Tap Key to Copy & use in HG Engine app!</i>"
             )
             await status_msg.edit_text(receipt_msg, parse_mode="HTML")
         else:
@@ -1869,72 +1921,79 @@ async def cmd_removehgkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if user_id not in ADMINS and not db_is_hg_admin(user_id):
         return
     if not context.args:
-        await update.message.reply_text("💡 Usage: /removehgkey <username_key>", parse_mode="HTML")
+        await update.message.reply_text("💡 <b>Usage:</b> <code>/removehgkey &lt;license_key&gt;</code>", parse_mode="HTML")
         return
-    username_key = context.args[0].strip()
-    status_msg = await update.message.reply_text("⏳ Removing HG Engine Key & Password from Cloud Server...", parse_mode="HTML")
-    success, err = remove_hg_from_gist(username_key)
+    license_key = context.args[0].strip()
+    status_msg = await update.message.reply_text("⏳ <i>Removing HG Engine License Key from Cloud Server...</i>", parse_mode="HTML")
+    success, err = remove_hg_from_gist(license_key)
     if success:
         await status_msg.edit_text(
             "╔═══════════════════════════╗\n"
-            "║ 🗑️ HG ENGINE KEY REMOVED! ║\n"
+            "║ 🗑️ <b>HG ENGINE KEY REMOVED!</b> ║\n"
             "╚═══════════════════════════╝\n\n"
-            f"👤 Username/Key: <code>{username_key}</code>\n"
-            "☁️ Cloud Status: Successfully deleted from HG Engine database!",
+            f"🔑 <b>License Key:</b> <code>{license_key}</code>\n"
+            "☁️ <b>Cloud Status:</b> Successfully deleted from HG Engine database!",
             parse_mode="HTML"
         )
     else:
-        await status_msg.edit_text(f"❌ Removal Failed: {err}", parse_mode="HTML")
+        await status_msg.edit_text(f"❌ <b>Removal Failed:</b> <code>{err}</code>", parse_mode="HTML")
 
 async def cmd_addscriptadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         db_add_script_admin(uid)
-        await update.message.reply_text(f"✅ User {uid} added as Script Key Generator Admin!", parse_mode="HTML")
-    except Exception: await update.message.reply_text("Usage: /addscriptadmin <user_id>", parse_mode="HTML")
+        await update.message.reply_text(f"✅ User <code>{uid}</code> added as Script Key Generator Admin!", parse_mode="HTML")
+    except Exception:
+        await update.message.reply_text("Usage: <code>/addscriptadmin &lt;user_id&gt;</code>", parse_mode="HTML")
 
 async def cmd_removescriptadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         db_remove_script_admin(uid)
-        await update.message.reply_text(f"🗑️ User {uid} removed from Script Key Admins.", parse_mode="HTML")
-    except Exception: await update.message.reply_text("Usage: /removescriptadmin <user_id>", parse_mode="HTML")
+        await update.message.reply_text(f"🗑️ User <code>{uid}</code> removed from Script Key Admins.", parse_mode="HTML")
+    except Exception:
+        await update.message.reply_text("Usage: <code>/removescriptadmin &lt;user_id&gt;</code>", parse_mode="HTML")
 
 async def cmd_addscriptbal(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         amt = int(context.args[1])
         new_bal = db_add_script_balance(uid, amt)
-        await update.message.reply_text(f"✅ Added ₹{amt} Script Balance to {uid}!\n💰 Current Script Balance: ₹{new_bal}", parse_mode="HTML")
+        await update.message.reply_text(f"✅ Added ₹{amt} Script Balance to <code>{uid}</code>!\n💰 Current Script Balance: ₹{new_bal}", parse_mode="HTML")
         try:
             await context.bot.send_message(
                 chat_id=uid,
-                text=f"🎉 SCRIPT BALANCE CREDITED!\nAdmin added ₹{amt} to your Script Balance.\n💰 Current Balance: ₹{new_bal}",
+                text=f"🎉 <b>SCRIPT BALANCE CREDITED!</b>\nAdmin added ₹{amt} to your Script Balance.\n💰 Current Balance: ₹{new_bal}",
                 parse_mode="HTML"
             )
-        except Exception: pass
-    except Exception: await update.message.reply_text("Usage: /addscriptbal <user_id> <amount>", parse_mode="HTML")
+        except Exception:
+            pass
+    except Exception:
+        await update.message.reply_text("Usage: <code>/addscriptbal &lt;user_id&gt; &lt;amount&gt;</code>", parse_mode="HTML")
 
 async def cmd_scriptkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     name = update.effective_user.first_name
     is_main = (user_id in ADMINS)
 
-    if not is_main and not db_is_script_admin(user_id): return
+    if not is_main and not db_is_script_admin(user_id):
+        return
     if len(context.args) < 2:
         await update.message.reply_text(
             "💡 <b>Usage:</b> <code>/scriptkey &lt;days&gt; &lt;device_id&gt;</code>\n"
-            "<b>Example:</b> <code>/scriptkey 30 550e8400e29b41d4a716446655440000</code>", parse_mode="HTML"
+            "<b>Example:</b> <code>/scriptkey 30 550e8400e29b41d4a716446655440000</code>",
+            parse_mode="HTML"
         )
         return
-
     try:
         days = int(context.args[0])
         device_id = context.args[1].strip()
-
         if not is_main:
             price = SCRIPT_PRICES.get(days)
             if price is None:
@@ -1975,73 +2034,88 @@ async def cmd_removescriptkey(update: Update, context: ContextTypes.DEFAULT_TYPE
     if user_id not in ADMINS and not db_is_script_admin(user_id):
         return
     if not context.args:
-        await update.message.reply_text("💡 Usage: /removescriptkey <device_id>", parse_mode="HTML")
+        await update.message.reply_text("💡 <b>Usage:</b> <code>/removescriptkey &lt;device_id&gt;</code>", parse_mode="HTML")
         return
     device_id = context.args[0].strip()
-    status_msg = await update.message.reply_text("⏳ Searching & removing key from Cloud Server...", parse_mode="HTML")
+    status_msg = await update.message.reply_text("⏳ <i>Searching & removing key from Cloud Server...</i>", parse_mode="HTML")
     success, count, err = remove_device_from_gist(device_id)
     if success:
         await status_msg.edit_text(
             "╔═══════════════════════════╗\n"
-            "║ 🗑️ SCRIPT KEY REMOVED! ║\n"
+            "║ 🗑️ <b>SCRIPT KEY REMOVED!</b> ║\n"
             "╚═══════════════════════════╝\n\n"
-            f"📱 Device ID: {device_id}\n"
-            f"⚡ Removed Entries: {count}\n"
-            "☁️ Cloud Status: Key has been deactivated & deleted from server!",
+            f"📱 <b>Device ID:</b> <code>{device_id}</code>\n"
+            f"⚡ <b>Removed Entries:</b> {count}\n"
+            "☁️ <b>Cloud Status:</b> Key has been deactivated & deleted from server!",
             parse_mode="HTML"
         )
     else:
-        await status_msg.edit_text(f"❌ Removal Failed: {err}", parse_mode="HTML")
+        await status_msg.edit_text(f"❌ <b>Removal Failed:</b> <code>{err}</code>", parse_mode="HTML")
 
 async def cmd_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     if not context.args:
-        await update.message.reply_text("💡 Usage: /broadcast <Text>", parse_mode="HTML")
+        await update.message.reply_text("💡 Usage: <code>/broadcast &lt;text&gt;</code>", parse_mode="HTML")
         return
     msg = " ".join(context.args)
     users = db_get_all_users()
     for uid in users:
-        if db_is_banned(uid): continue
+        if db_is_banned(uid):
+            continue
         try:
-            await context.bot.send_message(chat_id=uid, text=f"📢 OFFICIAL ANNOUNCEMENT:\n\n{msg}", parse_mode="HTML")
+            await context.bot.send_message(chat_id=uid, text=f"📢 <b>OFFICIAL ANNOUNCEMENT:</b>\n\n{msg}", parse_mode="HTML")
             await asyncio.sleep(0.05)
-        except Exception: pass
+        except Exception:
+            pass
     await update.message.reply_text(f"✅ Broadcast sent to {len(users)} users.", parse_mode="HTML")
 
 async def cmd_ban(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         db_ban_user(uid)
-        await update.message.reply_text(f"🚨 User {uid} banned.", parse_mode="HTML")
-    except Exception: await update.message.reply_text("Usage: /ban <user_id>", parse_mode="HTML")
+        await update.message.reply_text(f"🚨 User <code>{uid}</code> banned.", parse_mode="HTML")
+    except Exception:
+        await update.message.reply_text("Usage: <code>/ban &lt;user_id&gt;</code>", parse_mode="HTML")
 
 async def cmd_unban(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         db_unban_user(uid)
-        await update.message.reply_text(f"✅ User {uid} unbanned.", parse_mode="HTML")
-    except Exception: await update.message.reply_text("Usage: /unban <user_id>", parse_mode="HTML")
+        await update.message.reply_text(f"✅ User <code>{uid}</code> unbanned.", parse_mode="HTML")
+    except Exception:
+        await update.message.reply_text("Usage: <code>/unban &lt;user_id&gt;</code>", parse_mode="HTML")
 
 async def cmd_add(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
-        uid = int(context.args[0]); amount = int(context.args[1])
+        uid = int(context.args[0])
+        amount = int(context.args[1])
         new_bal = db_add_balance(uid, amount)
-        await update.message.reply_text(f"✅ Credited ₹{amount} to {uid}\n💳 New Balance: ₹{new_bal}", parse_mode="HTML")
-        try: await context.bot.send_message(uid, f"🎉 Admin added ₹{amount} to your wallet!\n💳 Current Balance: ₹{new_bal}", parse_mode="HTML")
-        except Exception: pass
-    except Exception: await update.message.reply_text("Usage: /add <user_id> <amount>", parse_mode="HTML")
+        await update.message.reply_text(f"✅ Credited ₹{amount} to <code>{uid}</code>\n💳 New Balance: ₹{new_bal}", parse_mode="HTML")
+        try:
+            await context.bot.send_message(uid, f"🎉 Admin added ₹{amount} to your wallet!\n💳 Current Balance: ₹{new_bal}", parse_mode="HTML")
+        except Exception:
+            pass
+    except Exception:
+        await update.message.reply_text("Usage: <code>/add &lt;user_id&gt; &lt;amount&gt;</code>", parse_mode="HTML")
 
 async def cmd_addkey(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
-        plan = context.args[0].lower(); key = context.args[1]
+        plan = context.args[0].lower()
+        key = context.args[1]
         db_add_key(plan, key)
         count = db_count_keys(plan)
-        await update.message.reply_text(f"✅ Key added to {plan}!\n📦 Stock: {count} available.", parse_mode="HTML")
-    except Exception: await update.message.reply_text("Usage: /addkey <plan_id> <key>", parse_mode="HTML")
+        await update.message.reply_text(f"✅ Key added to <code>{plan}</code>!\n📦 Stock: {count} available.", parse_mode="HTML")
+    except Exception:
+        await update.message.reply_text("Usage: <code>/addkey &lt;plan_id&gt; &lt;key&gt;</code>", parse_mode="HTML")
 
 async def cmd_stock(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(stock_text(), parse_mode="HTML")
@@ -2050,30 +2124,40 @@ async def cmd_prices(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(price_list_text(), parse_mode="HTML")
 
 async def cmd_setprice(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
-        plan_id = context.args[0].lower(); reg = int(context.args[1]); res = int(context.args[2])
+        plan_id = context.args[0].lower()
+        reg = int(context.args[1])
+        res = int(context.args[2])
         db_set_price(plan_id, reg, res)
-        await update.message.reply_text(f"✅ Price updated for {plan_id}\nRegular: ₹{reg} | Reseller: ₹{res}", parse_mode="HTML")
-    except Exception: await update.message.reply_text("Usage: /setprice <plan_id> <reg_price> <reseller_price>", parse_mode="HTML")
+        await update.message.reply_text(f"✅ Price updated for <code>{plan_id}</code>\nRegular: ₹{reg} | Reseller: ₹{res}", parse_mode="HTML")
+    except Exception:
+        await update.message.reply_text("Usage: <code>/setprice &lt;plan_id&gt; &lt;reg_price&gt; &lt;reseller_price&gt;</code>", parse_mode="HTML")
 
 async def cmd_addreseller(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         db_add_reseller(uid)
-        await update.message.reply_text(f"👑 User {uid} added to Resellers!", parse_mode="HTML")
-        try: await context.bot.send_message(uid, "👑 CONGRATULATIONS! You have been granted VIP Reseller status!\nYou now get discounted prices across the store.", parse_mode="HTML")
-        except Exception: pass
-    except Exception: await update.message.reply_text("Usage: /addreseller <user_id>", parse_mode="HTML")
+        await update.message.reply_text(f"👑 User <code>{uid}</code> added to Resellers!", parse_mode="HTML")
+        try:
+            await context.bot.send_message(uid, "👑 CONGRATULATIONS! You have been granted VIP Reseller status!\nYou now get discounted prices across the store.", parse_mode="HTML")
+        except Exception:
+            pass
+    except Exception:
+        await update.message.reply_text("Usage: <code>/addreseller &lt;user_id&gt;</code>", parse_mode="HTML")
 
 async def cmd_removereseller(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_user.id not in ADMINS: return
+    if update.effective_user.id not in ADMINS:
+        return
     try:
         uid = int(context.args[0])
         db_remove_reseller(uid)
-        await update.message.reply_text(f"User {uid} removed from Resellers.", parse_mode="HTML")
-    except Exception: await update.message.reply_text("Usage: /removereseller <user_id>", parse_mode="HTML")
+        await update.message.reply_text(f"User <code>{uid}</code> removed from Resellers.", parse_mode="HTML")
+    except Exception:
+        await update.message.reply_text("Usage: <code>/removereseller &lt;user_id&gt;</code>", parse_mode="HTML")
 
 # --- MAIN RUNNER ---
 if __name__ == "__main__":
@@ -2081,7 +2165,6 @@ if __name__ == "__main__":
         raise ValueError("TELEGRAM_BOT_TOKEN environment variable is missing!")
 
     app = ApplicationBuilder().token(TOKEN).build()
-    
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", cmd_help))
     app.add_handler(CommandHandler("resetdata", cmd_resetdata))
@@ -2091,7 +2174,7 @@ if __name__ == "__main__":
     app.add_handler(CommandHandler("ref", send_referral_panel))
     app.add_handler(CommandHandler("broadcast", cmd_broadcast))
     app.add_handler(CommandHandler("sendall", cmd_broadcast))
-    
+
     # Script Key Commands
     app.add_handler(CommandHandler("scriptkey", cmd_scriptkey))
     app.add_handler(CommandHandler("removescriptkey", cmd_removescriptkey))
