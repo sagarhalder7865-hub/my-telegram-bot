@@ -2696,6 +2696,17 @@
       "joined_at": "2026-09-21 02:08:09"
     },
     {
+      "user_id": 9064828340,
+      "first_name": "noah",
+      "username": "",
+      "balance": 0,
+      "script_balance": 0,
+      "hg_balance": 0,
+      "is_banned": 0,
+      "referrer_id": 0,
+      "joined_at": "2026-11-22 17:12:05"
+    },
+    {
       "user_id": 9236008588,
       "first_name": "Aadm",
       "username": "",
@@ -3061,13 +3072,13 @@
   "script_admins": [
     {
       "user_id": 6824314386,
-      "created_at": "2026-11-20 22:01:57"
+      "created_at": "2026-11-22 12:55:46"
     }
   ],
   "hg_admins": [
     {
       "user_id": 8680911088,
-      "created_at": "2026-11-20 22:01:57"
+      "created_at": "2026-11-22 12:55:46"
     }
   ]
 }
