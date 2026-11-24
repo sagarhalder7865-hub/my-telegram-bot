@@ -78,6 +78,17 @@
       "joined_at": "2026-09-21 02:08:09"
     },
     {
+      "user_id": 1714181031,
+      "first_name": "\u7535_\u62a5\u5f15\u6d41 @NiceTG88",
+      "username": "",
+      "balance": 0,
+      "script_balance": 0,
+      "hg_balance": 0,
+      "is_banned": 0,
+      "referrer_id": 0,
+      "joined_at": "2026-11-24 09:36:33"
+    },
+    {
       "user_id": 1726240621,
       "first_name": "Sumit",
       "username": "",
@@ -3072,13 +3083,13 @@
   "script_admins": [
     {
       "user_id": 6824314386,
-      "created_at": "2026-11-22 12:55:46"
+      "created_at": "2026-11-24 04:29:23"
     }
   ],
   "hg_admins": [
     {
       "user_id": 8680911088,
-      "created_at": "2026-11-22 12:55:46"
+      "created_at": "2026-11-24 04:29:23"
     }
   ]
 }
