@@ -1277,6 +1277,17 @@
       "joined_at": "2026-09-21 02:08:09"
     },
     {
+      "user_id": 7924146426,
+      "first_name": "KALIYA",
+      "username": "KALIYA_GMR01",
+      "balance": 0,
+      "script_balance": 0,
+      "hg_balance": 0,
+      "is_banned": 0,
+      "referrer_id": 0,
+      "joined_at": "2026-11-29 13:52:15"
+    },
+    {
       "user_id": 7929287710,
       "first_name": "AKASH GAMING",
       "username": "",
@@ -3083,13 +3094,13 @@
   "script_admins": [
     {
       "user_id": 6824314386,
-      "created_at": "2026-11-24 04:29:23"
+      "created_at": "2026-11-29 13:52:14"
     }
   ],
   "hg_admins": [
     {
       "user_id": 8680911088,
-      "created_at": "2026-11-24 04:29:23"
+      "created_at": "2026-11-29 13:52:14"
     }
   ]
 }
