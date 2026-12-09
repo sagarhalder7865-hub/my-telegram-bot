@@ -1057,6 +1057,17 @@
       "joined_at": "2026-09-21 02:08:09"
     },
     {
+      "user_id": 7483469437,
+      "first_name": "TAWHID SELLER BD",
+      "username": "TAWHIDVIPKEY360",
+      "balance": 0,
+      "script_balance": 0,
+      "hg_balance": 0,
+      "is_banned": 0,
+      "referrer_id": 0,
+      "joined_at": "2026-12-09 12:36:45"
+    },
+    {
       "user_id": 7517069760,
       "first_name": "BRANCO",
       "username": "",
@@ -3094,13 +3105,13 @@
   "script_admins": [
     {
       "user_id": 6824314386,
-      "created_at": "2026-11-29 13:52:14"
+      "created_at": "2026-12-09 08:21:15"
     }
   ],
   "hg_admins": [
     {
       "user_id": 8680911088,
-      "created_at": "2026-11-29 13:52:14"
+      "created_at": "2026-12-09 08:21:15"
     }
   ]
 }
