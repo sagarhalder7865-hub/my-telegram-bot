@@ -199,6 +199,17 @@
       "joined_at": "2026-09-21 02:08:09"
     },
     {
+      "user_id": 5326551391,
+      "first_name": "Huzaifa",
+      "username": "Huzaifa_khan1",
+      "balance": 0,
+      "script_balance": 0,
+      "hg_balance": 0,
+      "is_banned": 0,
+      "referrer_id": 0,
+      "joined_at": "2026-12-18 07:11:49"
+    },
+    {
       "user_id": 5335032406,
       "first_name": "Hank",
       "username": "",
@@ -3116,13 +3127,13 @@
   "script_admins": [
     {
       "user_id": 6824314386,
-      "created_at": "2026-12-12 07:18:15"
+      "created_at": "2026-12-18 03:00:13"
     }
   ],
   "hg_admins": [
     {
       "user_id": 8680911088,
-      "created_at": "2026-12-12 07:18:15"
+      "created_at": "2026-12-18 03:00:13"
     }
   ]
 }
