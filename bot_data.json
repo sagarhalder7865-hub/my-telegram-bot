@@ -2421,6 +2421,17 @@
       "joined_at": "2026-09-21 02:08:09"
     },
     {
+      "user_id": 8807070592,
+      "first_name": "Rehan",
+      "username": "",
+      "balance": 0,
+      "script_balance": 0,
+      "hg_balance": 0,
+      "is_banned": 0,
+      "referrer_id": 0,
+      "joined_at": "2026-12-18 10:51:57"
+    },
+    {
       "user_id": 8816026532,
       "first_name": "\ua9c1\u0f12\ud80c\udda9\ud835\udc12\ud835\udc04\ud835\udc0b\ud835\udc0b\ud835\udc04\ud835\udc11\ud80c\uddaa\u0f12\ua9c2",
       "username": "NewAutoSeller",
@@ -3127,13 +3138,13 @@
   "script_admins": [
     {
       "user_id": 6824314386,
-      "created_at": "2026-12-18 03:00:13"
+      "created_at": "2026-12-18 10:51:56"
     }
   ],
   "hg_admins": [
     {
       "user_id": 8680911088,
-      "created_at": "2026-12-18 03:00:13"
+      "created_at": "2026-12-18 10:51:56"
     }
   ]
 }
